@@ -1,0 +1,81 @@
+index.html
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scanner Evento</title>
+  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    body { text-align:center; font-family:Arial; background:black; color:white; margin:0; padding-top:20px; }
+    #reader { width:300px; margin:auto; }
+    #overlay {
+      position:fixed; top:0; left:0; width:100%; height:100%;
+      display:flex; align-items:center; justify-content:center;
+      font-size:32px; font-weight:bold; z-index:999; opacity:0;
+      transition:0.3s; pointer-events:none; text-align:center;
+      white-space:pre-line; padding:20px; box-sizing:border-box;
+    }
+    .ok-bg { background:rgba(0,200,0,0.9); }
+    .error-bg { background:rgba(200,0,0,0.9); }
+  </style>
+</head>
+<body>
+<h2>🎟️ Scanner Evento</h2>
+<div id="reader"></div>
+<div id="overlay"></div>
+<script>
+// 👇 INCOLLA QUI IL TUO URL /exec DI APPS SCRIPT
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxH73a6qVrktWXzfPlOFVVPC4v-R5Vf_ctDDq6DBRpx6O654si1IfRsZ_UvreifB8wmkQ/exec";
+
+let scanning = false;
+let beepOk = new Audio("https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg");
+let beepError = new Audio("https://actions.google.com/sounds/v1/alarms/beep_short.ogg");
+
+function showOverlay(text, type) {
+  let overlay = document.getElementById("overlay");
+  overlay.className = type === "ok" ? "ok-bg" : "error-bg";
+  overlay.innerHTML = text;
+  overlay.style.opacity = 1;
+  setTimeout(() => { overlay.style.opacity = 0; }, 1500);
+}
+
+function onScanSuccess(decodedText) {
+  if (scanning) return;
+  scanning = true;
+
+  fetch(SCRIPT_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" }, // evita preflight CORS
+    body: JSON.stringify({ id: decodedText })
+  })
+    .then(res => res.json())
+    .then(res => {
+      if (res.status === "ok") {
+        showOverlay("✅ BENVENUTO\n" + res.nome, "ok");
+        beepOk.play();
+        if (navigator.vibrate) navigator.vibrate([100,50,100]);
+      } else if (res.status === "duplicate") {
+        showOverlay("⚠️ GIÀ ENTRATO\n" + res.nome, "error");
+        beepError.play();
+      } else if (res.status === "not_found") {
+        showOverlay("❌ NON TROVATO", "error");
+        beepError.play();
+      } else {
+        showOverlay("❌ ERRORE\n" + (res.message || ""), "error");
+        beepError.play();
+      }
+      setTimeout(() => scanning = false, 2000);
+    })
+    .catch(err => {
+      showOverlay("❌ ERRORE RETE", "error");
+      beepError.play();
+      scanning = false;
+    });
+}
+
+let scanner = new Html5QrcodeScanner("reader", { fps: 10, qrbox: 250 });
+scanner.render(onScanSuccess);
+</script>
+</body>
+</html>
